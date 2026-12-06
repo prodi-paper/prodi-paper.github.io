@@ -150,6 +150,15 @@
   .actions .btn-pdf { flex: 3; }
   .actions .btn-modif { flex: 1; background: #fff; border: 1.5px solid #2563eb;
     color: #2563eb; font-weight: 600; }
+  .acc { grid-column: 1 / -1; background: var(--fond); border-radius: 10px; padding: 12px;
+    display: flex; flex-wrap: wrap; gap: 10px; }
+  .acc > * { min-width: 0; }
+  .acc select { width: 82px; flex: none; padding-right: 4px; }
+  .acc .a-prenom, .acc .a-nom { flex: 1 1 140px; }
+  .acc .a-pass { flex: 1 1 auto; width: auto; }
+  .acc .a-suppr { flex: none; padding: 0 16px; font-size: 22px; color: var(--gris); }
+  .btn-acc { grid-column: 1 / -1; border-style: dashed; color: var(--gris); font-weight: 600; }
+  .btn-acc:hover { color: var(--encre); border-color: var(--encre); }
   .actions .btn-modif:hover { background: #eff4ff; }
   #corps-fond {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,.35);
@@ -279,6 +288,8 @@ html.cat-unlocked #cat-gate{display:none !important;}
       <div class="full">
         <input id="passeport" placeholder="N° de passeport" autocomplete="off" style="text-transform:uppercase">
       </div>
+      <div class="full grid" id="accomp" style="gap:12px"></div>
+      <button type="button" class="btn-acc" onclick="ajouterAccomp()">+ Ajouter un accompagnant</button>
       <div class="full">
         <input id="societe" placeholder="Société" autocomplete="off" style="text-transform:uppercase">
       </div>
@@ -456,9 +467,48 @@ function choisirSociete(v) {
 }
 choisirSociete(_societe);
 
+// ===== Accompagnants (invitation groupée : épouse, mère…) =====
+function ajouterAccomp(a = {}) {
+  const civ = a.civilite || ($("civilite").value === "Mme" ? "M." : "Mme");
+  const div = document.createElement("div");
+  div.className = "acc";
+  div.innerHTML = `<select class="a-civ"><option>M.</option><option>Mme</option></select>
+    <input class="a-prenom" placeholder="Prénom" autocomplete="off">
+    <input class="a-nom" placeholder="Nom" autocomplete="off" style="text-transform:uppercase">
+    <input class="a-pass" placeholder="N° de passeport" autocomplete="off" style="text-transform:uppercase">
+    <button type="button" class="a-suppr" title="Retirer" aria-label="Retirer">×</button>`;
+  div.querySelector(".a-civ").value = civ;
+  div.querySelector(".a-prenom").value = a.prenom || "";
+  div.querySelector(".a-nom").value = a.nom || "";
+  div.querySelector(".a-pass").value = a.passeport || "";
+  div.querySelector(".a-suppr").onclick = () => div.remove();
+  div.querySelectorAll("input").forEach(el => el.addEventListener("input", () => el.classList.remove("err")));
+  $("accomp").appendChild(div);
+  if (!a.prenom) div.querySelector(".a-prenom").focus();
+}
+
+function accompagnants() {
+  return [...document.querySelectorAll("#accomp .acc")].map(div => ({
+    civilite: div.querySelector(".a-civ").value,
+    prenom: div.querySelector(".a-prenom").value.trim().replace(/^./, c => c.toUpperCase()),
+    nom: div.querySelector(".a-nom").value.trim().toUpperCase(),
+    passeport: div.querySelector(".a-pass").value.trim().toUpperCase(),
+  }));
+}
+
+function poserAccomp(liste) {
+  $("accomp").innerHTML = "";
+  (liste || []).forEach(a => ajouterAccomp(a));
+}
+
+// « A, B et C » ; sep = mot de liaison (« et », « et de »…)
+function enumerer(arr, virg, fin) {
+  return arr.length < 2 ? (arr[0] || "") : arr.slice(0, -1).join(virg) + fin + arr[arr.length - 1];
+}
+
 function donnees() {
   const civilite = $("civilite").value;
-  return {
+  const d = {
     emetteur: _societe,
     civilite,
     salutation: civilite === "Mme" ? "Madame" : "Monsieur",
@@ -473,6 +523,15 @@ function donnees() {
     signataire: "Véronique ELBILIA",
     titre_signataire: "Directrice Commercial",
   };
+  const acc = accompagnants();
+  const qui = p => `${p.civilite} ${p.prenom} ${p.nom}`;
+  d.accompagnants = acc;
+  d.invites = enumerer([qui(d), ...acc.map(qui)], ", de ", " et de ");
+  d.accompagnement = acc.length
+    ? `${qui(d)} sera ${d.civilite === "Mme" ? "accompagnée" : "accompagné"} de ` +
+      enumerer(acc.map(a => `${qui(a)} (passeport n° ${a.passeport})`), ", de ", " et de ") + "."
+    : "";
+  return d;
 }
 
 function valide() {
@@ -482,6 +541,11 @@ function valide() {
     $(id).classList.toggle("err", vide);
     if (vide) ok = false;
   }
+  document.querySelectorAll("#accomp .acc input").forEach(el => {
+    const vide = !el.value.trim();
+    el.classList.toggle("err", vide);
+    if (vide) ok = false;
+  });
   if (ok && $("date_fin").dataset.iso <= $("date_debut").dataset.iso) {
     $("date_fin").classList.add("err");
     ok = false;
@@ -536,6 +600,7 @@ function enregistrerHisto(type) {
     date_debut: $("date_debut").dataset.iso,
     date_fin: $("date_fin").dataset.iso,
     date_courrier: $("date_courrier").dataset.iso,
+    accompagnants: accompagnants(),
     type,
   };
   enregistrerClient();
@@ -615,6 +680,7 @@ function reprendreHisto(i) {
     poserDate(c, e[c]);
     $(c).classList.remove("err");
   }
+  poserAccomp(e.accompagnants);
   fermerHisto();
 }
 
@@ -641,6 +707,14 @@ function enregistrerClient() {
     body: JSON.stringify({ passeport: d.passeport, civilite: d.civilite, prenom: d.prenom,
       nom: d.nom, societe: d.societe, updated_at: new Date().toISOString() }),
   }).catch(() => {});
+  for (const x of d.accompagnants) {
+    if (!x.passeport) continue;
+    fetch(`${CLIENTS_URL}?on_conflict=passeport`, {
+      method: "POST",
+      headers: { ...HISTO_HDR, Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ ...x, societe: d.societe, updated_at: new Date().toISOString() }),
+    }).catch(() => {});
+  }
 }
 
 function normalise(s) {
@@ -717,7 +791,7 @@ const CORPS_DEFAUT = [
   `{salutation},`,
   `À la suite des commandes déjà confirmées pour cette année, nous vous confirmons que selon notre programme de commandes prévues, les livraisons se feront en plusieurs fois, {conteneurs} conteneurs par mois en moyenne.`,
   `Nous vous invitons en nos bureaux afin de discuter des conditions de chargement et de paiement, pour un séjour du {date_debut} au {date_fin}.`,
-  `Nous nous engageons à prendre en charge les frais d’hébergement et de restauration de {civilite} {prenom} {nom}.`,
+  `Nous nous engageons à prendre en charge les frais d’hébergement et de restauration de {invites}.`,
   `Dans cette attente, veuillez agréer l’expression de nos salutations distinguées.`,
 ].join("\n\n");
 // Woluwe Paper (21/10) : même fond, formulation différente — les deux lettres ne
@@ -726,10 +800,15 @@ const CORPS_WOLUWE = [
   `{salutation},`,
   `Dans le cadre des commandes confirmées pour l’année en cours, notre programme prévoit des livraisons échelonnées, à raison de {conteneurs} conteneurs par mois en moyenne.`,
   `Afin d’arrêter ensemble les modalités de chargement et de paiement, nous avons le plaisir de vous inviter dans nos bureaux du {date_debut} au {date_fin}.`,
-  `Les frais d’hébergement et de restauration de {civilite} {prenom} {nom} seront intégralement pris en charge par notre société.`,
+  `Les frais d’hébergement et de restauration de {invites} seront intégralement pris en charge par notre société.`,
   `Nous vous prions d’agréer, {salutation}, l’expression de nos salutations distinguées.`,
 ].join("\n\n");
-function corpsDefaut() { return _societe === "woluwe" ? CORPS_WOLUWE : CORPS_DEFAUT; }
+// Invitation groupée : paragraphe « … sera accompagné de … » inséré après l'invitation.
+function corpsDefaut() {
+  const paras = (_societe === "woluwe" ? CORPS_WOLUWE : CORPS_DEFAUT).split("\n\n");
+  if (accompagnants().length) paras.splice(3, 0, "{accompagnement}");
+  return paras.join("\n\n");
+}
 // Texte personnalisé UNIQUEMENT pour la lettre en cours (en mémoire) :
 // on repart toujours du modèle par défaut après un rechargement de la page.
 let _corpsPerso = null;
@@ -813,11 +892,19 @@ async function construireLettrePDF(d) {
   doc.text("Invitation Professionnelle", 105, yt, { align: "center" });
   doc.setCharSpace(0);
 
-  // corps
-  doc.setFont("times", "normal"); doc.setFontSize(12 * K); doc.setTextColor(...ENCRE);
-  const lhCorps = 12 * K * 0.3527 * 1.2;
-  let y = yt + 13;
+  // corps — police réduite si la lettre est longue (invitation groupée)
+  // pour que signature + tampon restent au-dessus du pied (y ≤ 214)
   const paras = corpsParas(d);
+  let fs = 12 * K, lhCorps;
+  for (;;) {
+    doc.setFont("times", "normal"); doc.setFontSize(fs);
+    lhCorps = fs * 0.3527 * 1.2;
+    const h = paras.reduce((t, p) => t + doc.splitTextToSize(p, W).length * lhCorps + 3.6, 0);
+    if (yt + 13 + h <= 214 || fs <= 10) break;
+    fs -= 0.25;
+  }
+  doc.setTextColor(...ENCRE);
+  let y = yt + 13;
   for (const p of paras) {
     const n = doc.splitTextToSize(p, W).length;
     doc.text(p, M, y, { maxWidth: W, align: "justify", lineHeightFactor: 1.2 });
@@ -878,10 +965,18 @@ async function construireLettreWoluwe(d) {
   doc.text("Objet : invitation professionnelle", M, 88);
 
   // corps
-  doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(...ENCRE);
-  const lhCorps = 10.5 * 0.3527 * 1.45;
+  const paras = corpsParas(d);
+  let fs = 10.5, lhCorps;
+  for (;;) {
+    doc.setFont("helvetica", "normal"); doc.setFontSize(fs);
+    lhCorps = fs * 0.3527 * 1.45;
+    const h = paras.reduce((t, p) => t + doc.splitTextToSize(p, W).length * lhCorps + 4.2, 0);
+    if (100 + h <= 220 || fs <= 9) break;
+    fs -= 0.25;
+  }
+  doc.setTextColor(...ENCRE);
   let y = 100;
-  for (const p of corpsParas(d)) {
+  for (const p of paras) {
     const n = doc.splitTextToSize(p, W).length;
     doc.text(p, M, y, { maxWidth: W, align: "justify", lineHeightFactor: 1.45 });
     y += n * lhCorps + 4.2;
@@ -907,7 +1002,7 @@ async function telechargerPDF() {
   enregistrerHisto("pdf");
   const d = donnees();
   const doc = await construireLettrePDF(d);
-  const nom = `INVITATION ${d.civilite}${d.nom}${d.emetteur === "woluwe" ? " - WOLUWE PAPER" : ""}.pdf`;
+  const nom = `INVITATION ${d.civilite}${d.nom}${d.accompagnants.length ? " +" + d.accompagnants.length : ""}${d.emetteur === "woluwe" ? " - WOLUWE PAPER" : ""}.pdf`;
   // Téléphone : feuille de partage native avec le FICHIER SEUL (ni texte ni
   // lien — partager depuis l'aperçu Safari collait l'URL de la page avec).
   const mobile = navigator.maxTouchPoints > 1 || /iPhone|iPad|Android/i.test(navigator.userAgent);
