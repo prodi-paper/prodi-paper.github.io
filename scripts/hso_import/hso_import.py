@@ -167,7 +167,7 @@ def ask_llm(fn, ctx, dump):
         print('  API KO, repli claude -p :', str(e)[:120], flush=True)
         claude = next((c for c in (os.path.expanduser('~/.local/bin/claude'), '/opt/homebrew/bin/claude',
                                    '/usr/local/bin/claude') if os.path.exists(c)), 'claude')
-        txt = subprocess.run([claude, '-p', '--model', 'sonnet', '--output-format', 'text'], input=prompt,
+        txt = subprocess.run([claude, '-p', '--model', 'claude-sonnet-5-5', '--output-format', 'text'], input=prompt,
                              capture_output=True, text=True, timeout=300).stdout
     return json.loads(re.search(r'\{.*\}', txt, re.S).group(0))
 
