@@ -294,7 +294,11 @@ def main():
         if os.path.exists(cpath):
             meta = json.load(open(cpath))
         else:
-            meta = ask_llm(f['fichier'], f['contexte'], dump_wb(wb)); json.dump(meta, open(cpath, 'w'))
+            try:
+                meta = ask_llm(f['fichier'], f['contexte'], dump_wb(wb))
+            except Exception as e:      # 07/12 : réponse vide (limite d'usage) -> fichier repris au prochain tour
+                print('  ✗ lecture IA KO, repris plus tard :', f['fichier'], str(e)[:80]); continue
+            json.dump(meta, open(cpath, 'w'))
         lignes, photos = extract(wb, meta) if meta.get('est_offre') else ([], [])
         motif = None
         if re.search(r'\bDEPOT\b', f['fichier'], re.I) and not re.search(r'MIXTE', f['fichier'], re.I):
