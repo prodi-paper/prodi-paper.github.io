@@ -155,6 +155,9 @@ Réponds UNIQUEMENT par un JSON :
 }}"""
 
 
+REPLIS, MAX_REPLIS = 0, 10
+
+
 def ask_llm(fn, ctx, dump):
     prompt = PROMPT.format(ctx=ctx, fn=fn, dump=dump, familles=FAMILLES)
     body = {'model': MODEL, 'max_tokens': 1500, 'messages': [{'role': 'user', 'content': prompt}]}
@@ -164,6 +167,10 @@ def ask_llm(fn, ctx, dump):
         txt = ''.join(b.get('text', '') for b in r['content'])
     except RuntimeError as e:
         # 07/12 : crédit API épuisé depuis le 26/11 -> import muet 11 jours ; repli sur l'abonnement (Claude Code)
+        global REPLIS
+        REPLIS += 1
+        if REPLIS > MAX_REPLIS:   # 07/12 : 148 appels d'un coup ont vidé l'abonnement d'Ethan -> 10 par tour max
+            raise RuntimeError('plafond de replis abonnement atteint pour ce tour')
         print('  API KO, repli claude -p :', str(e)[:120], flush=True)
         claude = next((c for c in (os.path.expanduser('~/.local/bin/claude'), '/opt/homebrew/bin/claude',
                                    '/usr/local/bin/claude') if os.path.exists(c)), 'claude')
