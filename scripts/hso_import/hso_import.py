@@ -156,11 +156,19 @@ Réponds UNIQUEMENT par un JSON :
 
 
 def ask_llm(fn, ctx, dump):
-    body = {'model': MODEL, 'max_tokens': 1500,
-            'messages': [{'role': 'user', 'content': PROMPT.format(ctx=ctx, fn=fn, dump=dump, familles=FAMILLES)}]}
-    r = json.loads(http('https://api.anthropic.com/v1/messages', json.dumps(body).encode(), {
-        'x-api-key': ENV['ANTHROPIC_API_KEY'], 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}))
-    txt = ''.join(b.get('text', '') for b in r['content'])
+    prompt = PROMPT.format(ctx=ctx, fn=fn, dump=dump, familles=FAMILLES)
+    body = {'model': MODEL, 'max_tokens': 1500, 'messages': [{'role': 'user', 'content': prompt}]}
+    try:
+        r = json.loads(http('https://api.anthropic.com/v1/messages', json.dumps(body).encode(), {
+            'x-api-key': ENV['ANTHROPIC_API_KEY'], 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}))
+        txt = ''.join(b.get('text', '') for b in r['content'])
+    except RuntimeError as e:
+        # 07/12 : crédit API épuisé depuis le 26/11 -> import muet 11 jours ; repli sur l'abonnement (Claude Code)
+        print('  API KO, repli claude -p :', str(e)[:120], flush=True)
+        claude = next((c for c in (os.path.expanduser('~/.local/bin/claude'), '/opt/homebrew/bin/claude',
+                                   '/usr/local/bin/claude') if os.path.exists(c)), 'claude')
+        txt = subprocess.run([claude, '-p', '--model', 'sonnet', '--output-format', 'text'], input=prompt,
+                             capture_output=True, text=True, timeout=300).stdout
     return json.loads(re.search(r'\{.*\}', txt, re.S).group(0))
 
 
