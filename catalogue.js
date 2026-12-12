@@ -5165,7 +5165,7 @@ function _albumData(){
       det:String(getProductDetailText(f)||'').toUpperCase()||'—',
       cells:[[_docL().albCells.gram,f.grammage?f.grammage+' g/m²':'—'],[isF?_docL().albCells.dim:_docL().albCells.laize,dim],
              [_docL().albCells.coul,coul],[_docL().albCells.poids,kg?Math.round(kg).toLocaleString('fr-FR')+' kgs':'—']],
-      img:f.image_url?imgThumb(safeUrl(f.image_url),900):null
+      img:f.image_url?imgThumb(safeUrl(f.image_url),640):null   /* 13/12 Ethan « alléger l'album » : 640 px q75 ≈ 5 Mo au lieu de 12 (photo ~10 cm → ~165 dpi) */
     };
   });
 }
@@ -5184,10 +5184,10 @@ async function _albumChargePhoto(url,ratio,noph){
   let cw=sw,ch=Math.round(sw/ratio);
   if(ch>sh){ch=sh;cw=Math.round(sh*ratio);}
   const c=document.createElement('canvas');
-  const k=Math.min(1,1000/cw);
+  const k=Math.min(1,640/cw);
   c.width=Math.max(1,Math.round(cw*k));c.height=Math.max(1,Math.round(ch*k));
   c.getContext('2d').drawImage(im,Math.round((sw-cw)/2),Math.round((sh-ch)/2),cw,ch,0,0,c.width,c.height);
-  try{return c.toDataURL('image/jpeg',.85);}catch(e){return null;}
+  try{return c.toDataURL('image/jpeg',.75);}catch(e){return null;}
 }
 async function _albumBuildPdf(JsPdf,data,logoUrl,noph,onProg){
   const M=7,GAP=4,CW=(210-2*M-GAP)/2,PH=93,TH=10.5,DH=7.2,RH=11.5;
