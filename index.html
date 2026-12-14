@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr" data-lang="fr">
 <head>
-<script src="/i18n.js?v=7"></script>
+<script src="/i18n.js?v=8"></script>
 <script>
 /* Boutons actifs AVANT catalogue.js (15/10) : catalogue.js (~530 Ko) est chargé en fin de page ;
    sur connexion lente un clic sur Filtres/Réservés/€$… levait « X is not defined » (js_error EG/PK/TN/MA).
@@ -1185,8 +1185,8 @@ body.shared-view #ali-lang,body.shared-view #ali-login,body.shared-view #ali-cta
 
 <!-- MAQUETTE MIX : rangée 1 façon Alibaba — bandeau promo -->
 <div id="ali-top">
-  <span class="ali-badge">Novembre 2026</span>
-  <div class="ali-topmid"><b>Offres de novembre</b><span class="ali-vbar">|</span>Recevez nos offres de novembre !</div>
+  <span class="ali-badge mois-badge">Décembre 2026</span>
+  <div class="ali-topmid"><b id="mois-titre">Offres de décembre</b><span class="ali-vbar">|</span><span id="mois-sous">Recevez nos offres de décembre !</span></div>
   <a class="ali-try" href="/compte/">S'inscrire <span>→</span></a>
 </div>
 <header>
@@ -1433,7 +1433,7 @@ window.axLotGo=function(i){
     <img class="axsub-top" src="/img/hero_banner.jpg" alt="Prodiconseil">
     <div class="axsub-hrow">
       <div class="axsub-h">Ne manquez aucune de nos offres !</div>
-      <span class="axsub-badge">Novembre 2026</span>
+      <span class="axsub-badge mois-badge">Décembre 2026</span>
     </div>
     <form class="axsub-f" onsubmit="return axSubGo(this)">
       <input type="email" name="mail" placeholder="email@exemple.com" required style="width:50%;display:block;margin-left:auto;margin-right:auto;box-sizing:border-box;text-align:center;">
@@ -4228,5 +4228,10 @@ document.addEventListener('click',function(e){
     ui.addEventListener('input',function(){hu.value=ui.value;try{filterProducts();}catch(e){}});}
   if(d.length>=4||n>40)clearInterval(t);},250);})();
 </script>
+<script>/* 14/12 : bandeau = mois courant (cf. PRODI_MOIS dans i18n.js) */
+(function(){var M=window.PRODI_MOIS;if(!M)return;
+document.querySelectorAll('.mois-badge').forEach(function(e){e.textContent=M.badge;});
+var t=document.getElementById('mois-titre'),s=document.getElementById('mois-sous');
+if(t)t.textContent=M.titre;if(s)s.textContent=M.sous;})();</script>
 </body>
 </html>

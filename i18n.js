@@ -68,10 +68,7 @@
     'Service achat':'Purchasing service',
     'Se connecter / Devenir client':'Sign in / Become a client',
     // ── Bandeau haut ──
-    'Offres de novembre':'November offers',
-    'Recevez nos offres de novembre !':'Get our November offers!',
     "S'inscrire":'Sign up','S’inscrire':'Sign up',
-    'Novembre 2026':'November 2026',
     // ── Catalogue : rail filtres (terminologie papetière) ──
     'Filtres':'Filters',
     'Filtres avancés':'Advanced filters',
@@ -682,11 +679,8 @@
     "Livraison & export":"Teslimat ve ihracat",
     "Service achat":"Satın alma servisi",
     "Se connecter / Devenir client":"Giriş yap / Müşteri olun",
-    "Offres de novembre":"Kasım teklifleri",
-    "Recevez nos offres de novembre !":"Kasım tekliflerimizi alın!",
     "S'inscrire":"Kaydol",
     "S’inscrire":"Kaydol",
-    "Novembre 2026":"Kasım 2026",
     "Filtres":"Filtreler",
     "Filtres avancés":"Gelişmiş filtreler",
     "BOBINE":"RULO",
@@ -1417,11 +1411,8 @@
     "Livraison & export":"التسليم والتصدير",
     "Service achat":"خدمة المشتريات",
     "Se connecter / Devenir client":"تسجيل الدخول / كن عميلاً",
-    "Offres de novembre":"عروض نوفمبر",
-    "Recevez nos offres de novembre !":"احصلوا على عروض نوفمبر!",
     "S'inscrire":"اشترك",
     "S’inscrire":"اشترك",
-    "Novembre 2026":"نوفمبر 2026",
     "Filtres":"الفلاتر",
     "Filtres avancés":"فلاتر متقدمة",
     "BOBINE":"بكرة",
@@ -2152,6 +2143,20 @@
     'extra':'extra','super':'super','opaque':'opaque','satine':'satin','satinee':'satin','vergee':'laid',
     'plastifie':'laminated','plastifiee':'laminated','etiquettes':'labels','etiquette':'label'   /* 23/11 */
   };
+  /* 14/12 : bandeau « offres du mois » = mois courant, traduit automatiquement */
+  (function(){
+    var d=new Date(),m=d.getMonth(),y=d.getFullYear();
+    var M={fr:['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'],
+      en:['January','February','March','April','May','June','July','August','September','October','November','December'],
+      tr:['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'],
+      ar:['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر']};
+    var fr=M.fr[m],Fr=fr.charAt(0).toUpperCase()+fr.slice(1);
+    window.PRODI_MOIS={badge:Fr+' '+y,titre:'Offres de '+fr,sous:'Recevez nos offres de '+fr+' !'};
+    function put(D,badge,titre,sous){D[Fr+' '+y]=badge;D['Offres de '+fr]=titre;D['Recevez nos offres de '+fr+' !']=sous;}
+    put(DICT,M.en[m]+' '+y,M.en[m]+' offers','Get our '+M.en[m]+' offers!');
+    put(DICT_TR,M.tr[m]+' '+y,M.tr[m]+' teklifleri',M.tr[m]+' tekliflerimizi alın!');
+    put(DICT_AR,M.ar[m]+' '+y,'عروض '+M.ar[m],'احصلوا على عروض '+M.ar[m]+'!');
+  })();
   var LOC={en:DICT,tr:DICT_TR,ar:DICT_AR};
   /* traduction d'une clé FR exacte (trimmée) dans la langue courante, repli EN */
   function look(k){
