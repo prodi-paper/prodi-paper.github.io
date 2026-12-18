@@ -5137,6 +5137,18 @@ function _exportNomQualite(){
   });
   return labels.size===1?[...labels][0]+' ':'';
 }
+// 18/12 : photo du produit en stock le plus proche (même qualité ; même forme, couleur, grammage voisin)
+function _albumEquiv(f){
+  const L=(typeof _allProductsCache!=='undefined'&&_allProductsCache)||[];
+  const ref=String(f.ref||''),isF=_estFormat(f);let best=null,bs=-1e9;
+  for(const x of L){
+    if(!x.image_url||x.quality!==f.qualite||String(x.ref||'')===ref)continue;
+    const sc=(_estFormat(x)===isF?40:0)+(String(x.color||'').toLowerCase()===String(f.couleur||'').toLowerCase()?20:0)
+      -Math.abs((+x.gsm||0)-(+f.grammage||0))/2;
+    if(sc>bs){bs=sc;best=x;}
+  }
+  return best?imgThumb(safeUrl(best.image_url),480):null;
+}
 function _albumData(){
   return cart.map(p=>{
     // Enrichissement : page courante d'abord, sinon CACHE COMPLET du stock
@@ -5165,7 +5177,10 @@ function _albumData(){
       det:String(getProductDetailText(f)||'').toUpperCase()||'—',
       cells:[[_docL().albCells.gram,f.grammage?f.grammage+' g/m²':'—'],[isF?_docL().albCells.dim:_docL().albCells.laize,dim],
              [_docL().albCells.coul,coul],[_docL().albCells.poids,kg?Math.round(kg).toLocaleString('fr-FR')+' kgs':'—']],
-      img:f.image_url?imgThumb(safeUrl(f.image_url),640):null   /* 13/12 Ethan « alléger l'album » : 640 px q75 ≈ 5 Mo au lieu de 12 (photo ~10 cm → ~165 dpi) */
+      // 18/12 : article hors cache → f = l'article du panier, dont la photo est dans .img (pas .image_url)
+      img:(f.image_url||p.image_url||p.img)?imgThumb(safeUrl(f.image_url||p.image_url||p.img),480):null,
+      eq:!!p._equiv||/\/forcees\//.test(f.image_url||p.image_url||p.img||''),   // équivalent posé en amont (bot offre_site.py) ou photo générique « forcées »   /* 13/12 Ethan « alléger l'album » : 640 px q75 ≈ 5 Mo au lieu de 12 (photo ~10 cm → ~165 dpi) */
+      alt:_albumEquiv(f)   /* 18/12 Ethan : pas de photo → photo d'un produit équivalent, mention en bas à droite */
     };
   });
 }
@@ -5184,15 +5199,18 @@ async function _albumChargePhoto(url,ratio,noph){
   let cw=sw,ch=Math.round(sw/ratio);
   if(ch>sh){ch=sh;cw=Math.round(sh*ratio);}
   const c=document.createElement('canvas');
-  const k=Math.min(1,640/cw);
+  const k=Math.min(1,480/cw);   // 18/12 Ethan « alléger au max » : 480 px (~120 dpi sur 10 cm, net à l'écran)
   c.width=Math.max(1,Math.round(cw*k));c.height=Math.max(1,Math.round(ch*k));
   c.getContext('2d').drawImage(im,Math.round((sw-cw)/2),Math.round((sh-ch)/2),cw,ch,0,0,c.width,c.height);
-  try{return c.toDataURL('image/jpeg',.75);}catch(e){return null;}
+  try{return c.toDataURL('image/jpeg',.6);}catch(e){return null;}
 }
+function _albHash(d){let h=0;for(let i=0;i<d.length;i+=97)h=(h*31+d.charCodeAt(i))|0;return h+'_'+d.length;}
 async function _albumBuildPdf(JsPdf,data,logoUrl,noph,onProg){
-  const M=7,GAP=4,CW=(210-2*M-GAP)/2,PH=93,TH=10.5,DH=7.2,RH=11.5;
-  const CH=PH+TH+DH+2*RH;                       // hauteur carte ≈ 133,7 mm (2×133,7+4+en-tête 11 = 289 ≤ 290)
-  const Y0=M+8+3;                               // marge + logo 8 + espace 3
+  // 18/12 Ethan : plus de largeur (marges 4) + fiche compacte → la photo prend la place gagnée
+  const M=4,GAP=3,CW=(210-2*M-GAP)/2,TH=8,DH=6,RH=9;
+  const Y0=12;                                  // bandeau pilule (2,5→9,5) + espace
+  const CH=(297-Y0-M-GAP)/2;                    // 2 cartes remplissent la page
+  const PH=CH-TH-DH-2*RH;                       // photo ≈ 105 mm
   // compress + métadonnées : un PDF non compressé et sans titre/auteur
   // ressemble à un PDF forgé pour les heuristiques antivirus (Avast a mis un
   // album en quarantaine « PDF:MalwareX-gen [Scam] », vécu 22/10)
@@ -5210,11 +5228,17 @@ async function _albumBuildPdf(JsPdf,data,logoUrl,noph,onProg){
   }catch(e){}
   // photos en parallèle (par paquets de 6) ; sans image_url → pas de requête,
   // boîte grise directe
-  const photos=new Array(data.length);let done=0;
+  const photos=new Array(data.length),eqv=new Array(data.length);let done=0;
   for(let i=0;i<data.length;i+=6){
     await Promise.all(data.slice(i,i+6).map((d,j)=>
-      (d.img?_albumChargePhoto(d.img,CW/PH,noph):Promise.resolve(null))
-        .then(r=>{photos[i+j]=r;done++;if(onProg)onProg(done,data.length);})));
+      (async()=>{
+        // 18/12 : 2e essai (weserv refuse parfois une rafale), puis photo d'un équivalent
+        let r=d.img?await _albumChargePhoto(d.img,CW/PH,noph):null;
+        if(!r&&d.img){await new Promise(z=>setTimeout(z,800));r=await _albumChargePhoto(d.img,CW/PH,noph);}
+        if(r&&d.eq)eqv[i+j]=1;
+        if(!r&&d.alt){r=await _albumChargePhoto(d.alt,CW/PH,noph);if(r)eqv[i+j]=1;}
+        return r;
+      })().then(r=>{photos[i+j]=r;done++;if(onProg)onProg(done,data.length);})));
   }
   const elid=(t,max,size,style)=>{pdf.setFontSize(size);pdf.setFont('helvetica',style);
     let s=String(t);while(s.length>1&&pdf.getTextWidth(s+'…')>max)s=s.slice(0,-1);
@@ -5223,37 +5247,56 @@ async function _albumBuildPdf(JsPdf,data,logoUrl,noph,onProg){
     const pg=Math.floor(i/4);
     if(i%4===0){
       if(pg>0)pdf.addPage();
-      if(logo)pdf.addImage(logo.d,'PNG',M,M,logo.w,8);
+      pdf.setFillColor(242,242,245);pdf.rect(0,0,210,297,'F'); // 18/12 Ethan : fond gris, cartes blanches en relief
+      if(pg===0){ // 14/12 Ethan : « ALBUM PHOTO » sur fond bleu (bleu des offres GSE), centré
+        // 18/12 : remonté + pilule arrondie, texte espacé (plus moderne)
+        pdf.setFillColor(180,198,231);pdf.roundedRect(105-24,2.5,48,7,3.5,3.5,'F');
+        pdf.setTextColor(29,29,31);pdf.setFont('helvetica','bold');pdf.setFontSize(10);
+        // centrage à la main : align:'center' ignore le charSpace (texte décalé à droite)
+        const at='ALBUM PHOTO',aw=pdf.getTextWidth(at)+.9*(at.length-1);
+        pdf.text(at,105-aw/2,7.4,{charSpace:.9});
+      }
     }
     const col=i%2,row=Math.floor((i%4)/2);
     const x=M+col*(CW+GAP),y=Y0+row*(CH+GAP);
+    // carte blanche + ombre douce (dégradé de 3 couches décalées vers le bas)
+    [[1.6,232],[1.0,222],[0.5,210]].forEach(([o,g])=>{pdf.setFillColor(g,g,g+3);
+      pdf.roundedRect(x-o*.4,y+o*.2,CW+o*.8,CH+o,2.2,2.2,'F');});
+    pdf.setFillColor(255,255,255);pdf.roundedRect(x,y,CW,CH,2,2,'F');
     // photo (fond gris si absente)
-    if(photos[i])pdf.addImage(photos[i],'JPEG',x,y,CW,PH);
+    // alias = même photo (équivalents, photos forcées) stockée UNE fois dans le PDF
+    if(photos[i]){pdf.addImage(photos[i],'JPEG',x,y,CW,PH,'p'+_albHash(photos[i]),'FAST');
+      if(eqv[i]){ // mention en bas à droite de la photo
+        const mt=_docL().albEquiv||'Photo d\'un produit équivalent';
+        pdf.setFont('helvetica','bold');pdf.setFontSize(7);
+        const mw=pdf.getTextWidth(mt)+4;
+        pdf.setFillColor(255,255,255);pdf.roundedRect(x+CW-mw-2,y+PH-7,mw,5,2.5,2.5,'F');
+        pdf.setTextColor(29,29,31);pdf.text(mt,x+CW-2-mw/2,y+PH-3.6,{align:'center'});
+      }}
     else{pdf.setFillColor(240,240,244);pdf.rect(x,y,CW,PH,'F');
       pdf.setTextColor(110,110,115);pdf.setFontSize(11);pdf.setFont('helvetica','bold');
       pdf.text('PHOTO SUR DEMANDE',x+CW/2,y+PH/2,{align:'center'});}
     // bandeau titre + réf
     let yy=y+PH;
     pdf.setTextColor(29,29,31);pdf.setFont('helvetica','bold');pdf.setFontSize(12);
-    pdf.text(elid(data[i].titre,CW-32,12,'bold'),x+2.6,yy+TH-3.3);
+    pdf.text(elid(data[i].titre,CW-32,12,'bold'),x+2.6,yy+TH-2.5);
     pdf.setTextColor(110,110,115);pdf.setFontSize(9.5);
-    pdf.text(String(data[i].ref),x+CW-2.6,yy+TH-3.3,{align:'right'});
+    pdf.text(String(data[i].ref),x+CW-2.6,yy+TH-2.5,{align:'right'});
     // ligne détails ROUGE
     yy+=TH;
-    pdf.setTextColor(254,0,0);pdf.setFontSize(9.2);pdf.setFont('helvetica','bold');
-    pdf.text(elid(data[i].det,CW-5.2,9.2,'bold'),x+2.6,yy+DH-2.1);
+    pdf.setTextColor(29,29,31);pdf.setFontSize(9.2);pdf.setFont('helvetica','normal');   // 18/12 Ethan : noir normal
+    pdf.text(elid(data[i].det,CW-5.2,9.2,'normal'),x+2.6,yy+DH-2.1);
     // cellules 2×2
     yy+=DH;
     for(let r=0;r<2;r++)for(let cc=0;cc<2;cc++){
       const cx=x+cc*(CW/2),cy=yy+r*RH,cel=data[i].cells[r*2+cc];
       pdf.setTextColor(110,110,115);pdf.setFontSize(6.8);pdf.setFont('helvetica','bold');
-      pdf.text(String(cel[0]),cx+2.6,cy+3.5,{charSpace:.14});
+      pdf.text(String(cel[0]),cx+2.6,cy+3.1,{charSpace:.14});
       pdf.setTextColor(29,29,31);pdf.setFontSize(11.5);
-      pdf.text(elid(cel[1],CW/2-5.4,11.5,'bold'),cx+2.6,cy+9.3);
+      pdf.text(elid(cel[1],CW/2-5.4,11.5,'bold'),cx+2.6,cy+7.6);
     }
     // traits (après les fonds : cadre + séparations)
-    pdf.setDrawColor(17,17,17);
-    pdf.setLineWidth(.42);pdf.rect(x,y,CW,CH);
+    pdf.setDrawColor(210,210,215); // 18/12 Ethan : plus de contours noirs
     pdf.setLineWidth(.28);
     pdf.line(x,y+PH,x+CW,y+PH);
     pdf.line(x,y+PH+TH,x+CW,y+PH+TH);
