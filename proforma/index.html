@@ -1232,7 +1232,10 @@ fitSheet();
   /* édition façon Word : pas de cadre ni de couleur, juste le curseur texte qui clignote là où on clique */
   .sheet [contenteditable]{outline:none;cursor:text;caret-color:#000;}
   .sheet [contenteditable]:empty{display:inline-block;min-width:18mm;min-height:1em;vertical-align:bottom;}
-  .sheet td[contenteditable]:empty,.sheet .vn:empty,.sheet .vd:empty,.sheet .vf:empty{display:block;min-width:0;}
+  .sheet .vn:empty,.sheet .vd:empty,.sheet .vf:empty{display:block;min-width:0;}
+  /* 20/12 : une case de tableau vide reste une CASE (avant : display:block -> elle ne prenait qu'une ligne de haut, le trait
+     de la colonne Référence s'arrêtait à la 1re ligne de chaque article : pointillés sur la PF DE15459 Carta World) */
+  .sheet td[contenteditable]:empty{display:table-cell;min-width:0;}
   .sheet ::selection{background:#b4d5fe;}
   /* survol léger : on voit la case modifiable, rien quand on écrit dedans ni à l'impression */
   .sheet [contenteditable]:hover:not(:focus){background:rgba(40,90,200,.07);box-shadow:0 0 0 .5mm rgba(40,90,200,.07);border-radius:1px;}
