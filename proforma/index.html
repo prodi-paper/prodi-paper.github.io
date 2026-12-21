@@ -984,7 +984,8 @@ async function generer(){
     }catch(e){
       numero='PW-LOC-'+Date.now().toString(36).toUpperCase(); // horodatage complet : jamais deux fois le même
     }
-    dateDoc=Date.now();
+    // 21/12 : proforma d'un devis Sage (sage_pdf.py) = date du devis, pas celle du jour
+    dateDoc=(window._prefill&&window._prefill.date&&!isNaN(Date.parse(window._prefill.date)))?Date.parse(window._prefill.date):Date.now();
     maj();
     enregistrerHistoLocal();
     // archive : TOUT ce qu'il faut pour réimprimer à l'identique (pdf_proforma)
