@@ -801,7 +801,7 @@ function maj(){
     '3070':()=>_pl(_r2(t.total*0.3),'vcmd')+_pl(_r2(t.total)-_r2(t.total*0.3),'v5050b'),
     'cad':()=>_pl(t.total,'vcad'),
     'lc':()=>_pl(t.total,'vlc'),
-    'libre':()=>`<div>${esc(v('c-paie'))}</div>`,
+    'libre':()=>v('c-paie').split(/\s*\|\s*/).map(x=>`<div>${esc(x)}</div>`).join(''), // 21/12 : « | » = une ligne d'échéance (devis Sage)
   };
   document.getElementById('p-paie-lignes').innerHTML=(PAIE[mode]||PAIE['libre'])();
   if(SOC==='woluwe')majWoluwe(t);
@@ -1181,7 +1181,8 @@ fitSheet();
     if(j.num) set('c-num',String(j.num));
     set('c-lieu',j.lieu);
     if(j.soc==='woluwe'){document.getElementById('c-soc').value='woluwe';socChange();}
-    if(!j.orig)set('c-orig','FRANCE'); if(!j.prov)set('c-prov','FRANCE'); window._prefill=j;
+    // 21/12 : devis Sage (n° imposé) = origine / provenance de Sage, jamais « FRANCE » d'office
+    if(!j.num){ if(!j.orig)set('c-orig','FRANCE'); if(!j.prov)set('c-prov','FRANCE'); } window._prefill=j;
     if(j.dev==='usd'){document.getElementById('c-dev').value='usd';devChange();}
     if(j.lang&&j.lang!=='fr'&&LANG_OK[j.lang]){document.getElementById('c-lang').value=j.lang;langChange();}
     if(Array.isArray(j.lignes)&&j.lignes.length){
