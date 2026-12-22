@@ -16,3 +16,4 @@ begin
 end $$;
 revoke execute on function public.hook_avant_compte(jsonb) from public, anon, authenticated;
 grant execute on function public.hook_avant_compte(jsonb) to supabase_auth_admin;
+grant usage on schema public to supabase_auth_admin;
