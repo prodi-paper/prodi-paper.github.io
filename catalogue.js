@@ -5900,7 +5900,7 @@ function contactWA(){
 }
 function resetFilters(){
   setTimeout(()=>{try{if(!window.axDispo||_resaFilter)return;document.querySelectorAll('.fpill-resa[data-resa="without"]').forEach(b=>b.classList.remove('active','selected'));window.axDispo();}catch(_){}},400); // « Dispo » = mode permanent, pas un filtre
-  try{if(msdState['msd-liste']){msdState['msd-liste'].clear();updateMsdBtn('msd-liste');}if(window._perimDU||window._perimFAB||!window._perimNoDep||window._perimEXT){window._perimDU=false;window._perimFAB=false;window._perimNoDep=true;window._perimEXT=false;_perimRefresh();}}catch(_){}
+  try{if(msdState['msd-liste']){msdState['msd-liste'].clear();updateMsdBtn('msd-liste');}}catch(_){}
   try{
     // 1. Clear msd state sets
     Object.keys(msdState).forEach(id=>{ msdState[id].clear(); });
@@ -9832,9 +9832,8 @@ document.addEventListener('click',e=>{
 // PÉRIMÈTRE (09/11 Ethan) : 3 cases indépendantes — Dépôt / Stock + DU / Fabrication.
 // Dépôt décoché = _perimNoDep ; tout décoché = TOUT (dépôt + hors St-Ouen + DU + FAB).
 // _perimOnlyDU (ancien « Uniquement siderun ») = DU sans dépôt, dérivé.
-// 09/11 Ethan : on ARRIVE sans aucune case cochée = tout le stock
-window._perimDU=false;window._perimFAB=false;window._perimNoDep=true;window._perimEXT=false;
-try{window._perimEXT=sessionStorage.getItem('prodi_ext')==='1';window._perimDU=sessionStorage.getItem('prodi_du')==='1';window._perimFAB=sessionStorage.getItem('prodi_fab')==='1';window._perimNoDep=sessionStorage.getItem('prodi_nodep')!=='0';}catch(_){}
+// 22/12 Ethan : retour au STOCK DÉPÔT SEUL (plus de hors St-Ouen / DU / FAB) → tout à false = verrou dépôt de sbQ.
+window._perimDU=false;window._perimFAB=false;window._perimNoDep=false;window._perimEXT=false;
 function _perimFix(){
   window._perimOnlyDU=!!(window._perimDU&&window._perimNoDep);
   try{sessionStorage.setItem('prodi_du',window._perimDU?'1':'0');sessionStorage.setItem('prodi_fab',window._perimFAB?'1':'0');sessionStorage.setItem('prodi_nodep',window._perimNoDep?'1':'0');sessionStorage.setItem('prodi_ext',window._perimEXT?'1':'0');sessionStorage.setItem('prodi_du_only',window._perimOnlyDU?'1':'0');}catch(_){}
