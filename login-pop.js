@@ -51,6 +51,35 @@
   function mount(){ if(!bg.parentNode)document.body.appendChild(bg); }
   if(document.body)mount(); else document.addEventListener('DOMContentLoaded',mount);
 
+  /* ANTI-ROBOT (22/12) : seulement pour un NOUVEAU compte par e-mail. Supabase répond
+     « verification_requise » → Turnstile (invisible sauf défi) → edge function « inscription »
+     → on relance l'envoi. Google et comptes existants : jamais concernés.
+     prodiVerifHumain(email, elementApresLequelAfficher) → Promise<bool> */
+  function chargeTs(){
+    if(window.turnstile)return Promise.resolve();
+    return new Promise(function(ok,ko){
+      var s=document.createElement('script');
+      s.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.onload=function(){ok();}; s.onerror=ko; document.head.appendChild(s);
+    });
+  }
+  window.prodiVerifHumain=function(mail,apres){
+    return chargeTs().then(function(){
+      return new Promise(function(fini){
+        var d=document.createElement('div'); d.style.marginTop='12px';
+        apres.parentNode.insertBefore(d,apres.nextSibling);
+        var id,clos=false,t=setTimeout(function(){fin('');},60000);
+        function fin(j){ if(clos)return; clos=true; clearTimeout(t); try{turnstile.remove(id);}catch(e){} d.remove(); fini(j); }
+        id=turnstile.render(d,{sitekey:'0x4AAAAAAESDAT4K4lA2WBBC',size:'flexible',appearance:'interaction-only',
+          callback:fin,'error-callback':function(){fin('');return true;}});
+      });
+    }).then(function(jeton){
+      if(!jeton)return false;
+      return fetch(SB+'/functions/v1/inscription',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({email:mail,token:jeton})}).then(function(r){return r.ok;});
+    }).catch(function(){return false;});
+  };
+
   function close(){ bg.classList.remove('open'); }
   bg.addEventListener('click',function(e){if(e.target===bg)close();});
   bg.querySelector('.lgp-x').addEventListener('click',close);
@@ -62,14 +91,25 @@
     var msg=bg.querySelector('.lgp-msg');
     msg.className='lgp-msg';
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)){msg.textContent='Adresse e-mail invalide.';msg.classList.add('err');return;}
-    fetch(SB+'/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin+location.pathname+location.search),{
+    var go=bg.querySelector('.lgp-go'); if(go.disabled)return; go.disabled=true;
+    function envoi(){return fetch(SB+'/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin+location.pathname+location.search),{
       method:'POST',
       headers:{apikey:K,'Content-Type':'application/json'},
       body:JSON.stringify({email:mail,create_user:true})
+    });}
+    envoi().then(function(r){
+      if(r.status!==403)return r;
+      return r.clone().text().then(function(t){
+        if(!/verification_requise/.test(t))return r;
+        msg.textContent='Vérification…';msg.classList.add('ok');
+        return window.prodiVerifHumain(mail,go).then(function(ok){return ok?envoi():r;});
+      });
     }).then(function(r){
+      msg.className='lgp-msg';
       if(r.ok){msg.textContent='Lien de connexion envoyé ! Vérifiez votre boîte mail (et les spams).';msg.classList.add('ok');}
       else{msg.textContent='Envoi impossible pour le moment — réessayez ou passez par Google.';msg.classList.add('err');}
-    }).catch(function(){msg.textContent='Envoi impossible — vérifiez votre connexion.';msg.classList.add('err');});
+    }).catch(function(){msg.className='lgp-msg err';msg.textContent='Envoi impossible — vérifiez votre connexion.';})
+      .then(function(){go.disabled=false;});
   });
 
   window.prodiLoginPop=function(){ mount(); bg.classList.add('open'); };

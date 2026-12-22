@@ -284,7 +284,12 @@ function axAuthGo(f){
   var email=f.mail.value.trim();
   var btn=f.querySelector('.go'); btn.disabled=true; btn.textContent='Envoi…';
   window.prodiTrack&&window.prodiTrack('login_tentative',{m:'email'});
-  sb.auth.signInWithOtp({email:email,options:{emailRedirectTo:location.origin+'/compte/'}})
+  function envoi(){return sb.auth.signInWithOtp({email:email,options:{emailRedirectTo:location.origin+'/compte/'}});}
+  envoi().then(function(r){   /* nouveau compte : vérification anti-robot (login-pop.js) puis renvoi */
+      if(!r.error||!/verification_requise/.test(r.error.message)||!window.prodiVerifHumain)return r;
+      btn.textContent='Vérification…';
+      return window.prodiVerifHumain(email,btn).then(function(ok){return ok?envoi():{error:{message:'vérification anti-robot non validée. Réessayez ou passez par Google.'}};});
+    })
     .then(function(r){
       btn.disabled=false; btn.textContent='Continuer';
       if(r.error){_err('Envoi impossible : '+r.error.message+(/rate/i.test(r.error.message)?' (limite SMTP par défaut : ~2 emails/heure)':''));return;}
@@ -587,7 +592,7 @@ sb.auth.getSession().then(function(r){
   else{location.replace('/');}
 });
 </script>
-<script src="/login-pop.js"></script>
+<script src="/login-pop.js?v=2"></script>
 <script src="/footer.js"></script>
 </body>
 </html>
