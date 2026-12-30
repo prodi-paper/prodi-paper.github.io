@@ -136,14 +136,19 @@ def build(rows):
                 parts.append(v)
         image_url = f"https://stock.prodi.net/albums/photo/{ref}.jpg" if ref.isdigit() else None
         promo = ref.isdigit() and int(ref) < 900000
-        cands = [num(r['punet']), num(r['prixven'])]
+        # Prix (30/12/2026, Ethan) : prix de VENTE Sage (AR_PrixVen), le même que
+        # dans les listes Excel ; PUNET (valorisation à l'achat) seulement s'il n'y
+        # a pas de prix de vente sain. Avant : le max des deux, donc le prix d'achat
+        # sur les vieux lots baissés (919299 : 650 au lieu de 420).
+        # Papier (R*/S*) au-dessus de 3 €/kg = saisie aberrante → candidat écarté.
+        cands = [num(r['prixven']), num(r['punet'])]
         if (fam_code or '')[:1] in ('R', 'S'):
             if any(c > 3 for c in cands if c):
                 aberrants += 1
             cands = [c for c in cands if c and c <= 3]
-        prix = max([c for c in cands if c], default=None)
-        if promo and prix:
-            prix = round(prix * 0.7, 4)
+        prix = next((c for c in cands if c), None)
+        if promo and prix:  # -30 % sur le tarif plein, sans cumuler avec une vente déjà baissée sous l'achat
+            prix = min(prix, round(max(c for c in cands if c) * 0.7, 4))
         by_ref[ref] = (qty, {
             'ref': f"Photo_{ref}",
             'quality': fam_code,

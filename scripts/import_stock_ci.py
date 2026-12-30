@@ -234,21 +234,19 @@ def parse_dov(files):
             date_arrivee = None
 
         promo = ref.isdigit() and int(ref) < 900000
-        # Prix (04/08) : PUNET vaut le prix d'ACHAT à ±1 % sur 52 % des lignes
-        # du DOV et est SOUS l'achat sur 20 % — c'est une valorisation de
-        # stock, pas un prix de vente. On prend donc le MAX de PUNET et
-        # AR_PRIXVEN (tarif article, rempli à ~100 %). Garde-fou PAR CANDIDAT :
-        # famille papier (R*/S*) au-dessus de 3 €/kg = prix unitaire saisi
-        # dans un champ €/kg → candidat écarté (évite les 731 600 €/T), sans
-        # perdre l'autre valeur si elle est saine.
-        cands = [num(g(row, 'PUNET')), num(g(row, 'AR_PRIXVEN'))]
+        # Prix (30/12/2026, Ethan) : prix de VENTE Sage (AR_PrixVen), le même que
+        # dans les listes Excel ; PUNET (valorisation à l'achat) seulement s'il n'y
+        # a pas de prix de vente sain. Avant : le max des deux, donc le prix d'achat
+        # sur les vieux lots baissés (919299 : 650 au lieu de 420).
+        # Papier (R*/S*) au-dessus de 3 €/kg = saisie aberrante → candidat écarté.
+        cands = [num(g(row, 'AR_PRIXVEN')), num(g(row, 'PUNET'))]
         if fam_code[:1] in ('R', 'S'):
             if any(c > 3 for c in cands if c):
                 _prix_aberrants += 1  # logs Actions PUBLICS : ne pas y imprimer réfs/prix
             cands = [c for c in cands if c and c <= 3]
-        prix = max([c for c in cands if c], default=None)
-        if promo and prix:
-            prix = round(prix * 0.7, 4)
+        prix = next((c for c in cands if c), None)
+        if promo and prix:  # -30 % sur le tarif plein, sans cumuler avec une vente déjà baissée sous l'achat
+            prix = min(prix, round(max(c for c in cands if c) * 0.7, 4))
         by_ref[ref] = (qty, {
             'ref': f"Photo_{ref}",
             'quality': fam_code,
