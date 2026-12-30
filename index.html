@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr" data-lang="fr">
 <head>
-<script src="/i18n.js?v=8"></script>
+<script src="/i18n.js?v=9"></script>
 <script>
 /* Boutons actifs AVANT catalogue.js (15/10) : catalogue.js (~530 Ko) est chargé en fin de page ;
    sur connexion lente un clic sur Filtres/Réservés/€$… levait « X is not defined » (js_error EG/PK/TN/MA).
@@ -1475,6 +1475,7 @@ window.axLotGo=function(i){
         <button type="button" class="axsub-q" onclick="this.classList.toggle('on')">Plastique / Film</button>
       </div>
       <button type="submit" class="axsub-go">Recevoir nos offres !</button>
+      <div class="axsub-err" role="alert"></div>
     </form>
     <div class="axsub-ok" style="display:none;">
       <div class="axsub-check">✓</div>
@@ -1537,24 +1538,34 @@ window.axLotGo=function(i){
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;['axsub-bg','ali-exit'].forEach(function(id){var b=document.getElementById(id);if(b)b.classList.remove('open');});});
 var AXK='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ2Y2dwZG91a2hjYXRqaWJtdm5iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIyNzg5MjgsImV4cCI6MjA4Nzg1NDkyOH0.Ip3ykSUS9sajTH04yXBerOG1haBKMD1kAvMQNjnGL1Q'; /* clé anon publique */
 function axSubGo(f,bgId){
-  /* 15/10 : le formulaire n'enregistrait RIEN (affichait « Bien reçu » seulement) → email perdu.
-     Désormais → proforma_requests statut vitrine_contact (même circuit que le contact : trigger → Bitrix). */
-  try{
-    var em=(f.querySelector('[name=mail]')||{}).value||'';
-    var qs=[].map.call(f.querySelectorAll('.axsub-q.on'),function(q){return q.textContent.trim();}).join(', ');
-    fetch('https://bvcgpdoukhcatjibmvnb.supabase.co/rest/v1/proforma_requests',{method:'POST',keepalive:true,
+  /* 15/10 : enregistré dans proforma_requests, statut vitrine_contact (trigger → Bitrix).
+     30/12 : robots Tor → qualité obligatoire + Turnstile (prodiVerifHumain, login-pop.js) ; la base refuse
+     toute inscription popup sans ces deux points (supabase_popup_antirobot.sql). « Bien reçu » = vraiment enregistré. */
+  var go=f.querySelector('.axsub-go'), err=f.querySelector('.axsub-err');
+  if(go.disabled)return false;
+  var em=((f.querySelector('[name=mail]')||{}).value||'').trim().slice(0,200);
+  var qs=[].map.call(f.querySelectorAll('.axsub-q.on'),function(q){return q.textContent.trim();}).join(', ');
+  err.textContent='';
+  if(!qs){err.textContent='Cochez au moins un produit.';return false;}
+  go.disabled=true;
+  Promise.resolve(window.prodiVerifHumain?window.prodiVerifHumain(em,go):false).then(function(humain){
+    if(!humain)throw 0;
+    return fetch('https://bvcgpdoukhcatjibmvnb.supabase.co/rest/v1/proforma_requests',{method:'POST',keepalive:true,
       headers:{'apikey':AXK,'Authorization':'Bearer '+AXK,'Content-Type':'application/json','Prefer':'return=minimal'},
-      body:JSON.stringify({email:em.trim().slice(0,200),message:('Inscription offres par email (popup) — Qualités : '+(qs||'non précisées')).slice(0,2000),quantite_souhaitee:'Newsletter — '+location.pathname,statut:'vitrine_contact'})});
-    window.prodiTrack&&window.prodiTrack('contact_envoye',{via:'newsletter',q:qs});
-  }catch(e){}
-  f.style.display='none';
-  var ok=f.parentElement.querySelector('.axsub-ok'); ok.style.display='block';
-  setTimeout(function(){
-    document.getElementById(bgId||'axsub-bg').classList.remove('open');
-    setTimeout(function(){ f.reset(); f.style.display=''; ok.style.display='none';
-      f.parentElement.querySelectorAll('.axsub-q.on').forEach(function(q){q.classList.remove('on');});
-    },400);
-  },1800);
+      body:JSON.stringify({email:em,message:('Inscription offres par email (popup) — Qualités : '+qs).slice(0,2000),quantite_souhaitee:'Newsletter — '+location.pathname,statut:'vitrine_contact'})});
+  }).then(function(r){
+    if(!r.ok)throw 0;
+    try{window.prodiTrack&&window.prodiTrack('contact_envoye',{via:'newsletter',q:qs});}catch(e){}
+    f.style.display='none';
+    var ok=f.parentElement.querySelector('.axsub-ok'); ok.style.display='block';
+    setTimeout(function(){
+      document.getElementById(bgId||'axsub-bg').classList.remove('open');
+      setTimeout(function(){ f.reset(); f.style.display=''; ok.style.display='none';
+        f.querySelectorAll('.axsub-q.on').forEach(function(q){q.classList.remove('on');});
+      },400);
+    },1800);
+  }).catch(function(){err.textContent='Envoi impossible, réessayez.';})
+    .then(function(){go.disabled=false;});
   return false;
 }
 </script>
@@ -1587,6 +1598,9 @@ function axSubGo(f,bgId){
 .axsub-q.on{background:#ffe4d8;border-color:#ff5a2b;color:#c22a08;}
 .axsub-go{width:100%;background:#e2211c;color:#fff;border:none;border-radius:999px;padding:15px;font:700 17px 'DM Sans',sans-serif;cursor:pointer;margin-top:4px;}
 .axsub-go:hover{background:#c41b17;}
+.axsub-go:disabled{opacity:.6;cursor:default;}
+.axsub-err{color:#c41b17;font-size:14.5px;font-weight:600;text-align:center;}
+.axsub-err:empty{display:none;}
 a.axsub-go{display:block;text-align:center;text-decoration:none;box-sizing:border-box;}
 /* S'inscrire : dégradé évolutif comme le bandeau du haut */
 #axsub-bg .axsub-f .axsub-go{background:linear-gradient(90deg,#ff7a1a 0%,#ff3c00 30%,#fe0000 65%,#ff7d5e 100%);}
