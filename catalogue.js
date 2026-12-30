@@ -5900,7 +5900,7 @@ function contactWA(){
 }
 function resetFilters(){
   setTimeout(()=>{try{if(!window.axDispo||_resaFilter)return;document.querySelectorAll('.fpill-resa[data-resa="without"]').forEach(b=>b.classList.remove('active','selected'));window.axDispo();}catch(_){}},400); // « Dispo » = mode permanent, pas un filtre
-  try{if(msdState['msd-liste']){msdState['msd-liste'].clear();updateMsdBtn('msd-liste');}}catch(_){}
+  try{if(msdState['msd-liste']){msdState['msd-liste'].clear();updateMsdBtn('msd-liste');}if(window._perimDU||window._perimFAB||!window._perimNoDep||window._perimEXT){window._perimDU=false;window._perimFAB=false;window._perimNoDep=true;window._perimEXT=false;_perimRefresh();}}catch(_){}
   try{
     // 1. Clear msd state sets
     Object.keys(msdState).forEach(id=>{ msdState[id].clear(); });
@@ -9832,8 +9832,9 @@ document.addEventListener('click',e=>{
 // PÉRIMÈTRE (09/11 Ethan) : 3 cases indépendantes — Dépôt / Stock + DU / Fabrication.
 // Dépôt décoché = _perimNoDep ; tout décoché = TOUT (dépôt + hors St-Ouen + DU + FAB).
 // _perimOnlyDU (ancien « Uniquement siderun ») = DU sans dépôt, dérivé.
-// 22/12 Ethan : retour au STOCK DÉPÔT SEUL (plus de hors St-Ouen / DU / FAB) → tout à false = verrou dépôt de sbQ.
-window._perimDU=false;window._perimFAB=false;window._perimNoDep=false;window._perimEXT=false;
+// 09/11 Ethan : on ARRIVE sans aucune case cochée = tout le stock
+window._perimDU=false;window._perimFAB=false;window._perimNoDep=true;window._perimEXT=false;
+try{window._perimEXT=sessionStorage.getItem('prodi_ext')==='1';window._perimDU=sessionStorage.getItem('prodi_du')==='1';window._perimFAB=sessionStorage.getItem('prodi_fab')==='1';window._perimNoDep=sessionStorage.getItem('prodi_nodep')!=='0';}catch(_){}
 function _perimFix(){
   window._perimOnlyDU=!!(window._perimDU&&window._perimNoDep);
   try{sessionStorage.setItem('prodi_du',window._perimDU?'1':'0');sessionStorage.setItem('prodi_fab',window._perimFAB?'1':'0');sessionStorage.setItem('prodi_nodep',window._perimNoDep?'1':'0');sessionStorage.setItem('prodi_ext',window._perimEXT?'1':'0');sessionStorage.setItem('prodi_du_only',window._perimOnlyDU?'1':'0');}catch(_){}
@@ -10007,11 +10008,14 @@ const DOC_L={
 };
 function _docL(){return DOC_L[_docLang()];}
 const _hsoEn=()=>{try{const l=localStorage.getItem('ali_lang');return l==='en'||l==='tr'||l==='ar';}catch(_){return false;}};
+// 30/12 Ethan : visiteur NON connecté = ni prix, ni usine, ni source, ni Excel d'origine
+const _hsoPro=()=>_xlLogged();
 async function _hsoLoad(){
   if(_hsoLots)return _hsoLots;
-  if(!_hsoLoading)_hsoLoading=fetch(SURL+'/rest/v1/lots_hso?actif=eq.true&select=id,source,source_label,fichier_url,fichier,date_offre,usine,famille,forme,titre,titre_en,lieu,prix_txt,prix_min,tonnage,nb_lignes,lignes,photos&order=date_offre.desc,recu_le.desc',{headers:SB_H})
+  if(!_hsoLoading)_hsoLoading=fetch(SURL+'/rest/v1/lots_hso?actif=eq.true&select=id,'+(_hsoPro()?'source,source_label,fichier_url,fichier,usine,prix_txt,prix_min,':'')+'date_offre,famille,forme,titre,titre_en,lieu,tonnage,nb_lignes,lignes,photos&order=date_offre.desc,recu_le.desc',{headers:SB_H})
     .then(r=>r.ok?r.json():[]).catch(()=>[]).then(d=>(_hsoLots=Array.isArray(d)?d:[]));
   await _hsoLoading;
+  if(!_hsoPro())_hsoLots.forEach(l=>(l.lignes||[]).forEach(x=>{delete x.prix;delete x.prix_txt;}));
   // Photo du MODÈLE d'offre (même image sur ≥ 3 lots) ≠ photo du lot → écartée
   const n={};_hsoLots.forEach(l=>new Set(l.photos||[]).forEach(u=>{n[u]=(n[u]||0)+1;}));
   _hsoLots.forEach(l=>{l.photos=(l.photos||[]).filter(u=>n[u]<3);});
@@ -10071,10 +10075,10 @@ function _hsoCard(l,i){
         <div><span>${dims[0]}</span><b>${dims[1]}</b></div>
         <div><span>${_hT('Lignes','Lines')}</span><b>${L.length}</b></div>
         <div><span>${_hT('Poids net','Net weight')}</span><b>${_hsoT(l.tonnage).replace(' t',' <small>t</small>')}</b></div>
-        <div><span>${_hT('Usine','Mill')}</span><b>${esc(l.usine||'—')}</b></div>
+        ${_hsoPro()?`<div><span>${_hT('Usine','Mill')}</span><b>${esc(l.usine||'—')}</b></div>`:''}
         <div><span>${_hT('Prix','Price')}</span><b>${prix}</b></div>
       </div>
-      <div class="hso-z">${l.lieu?`<b>${_hT('Lieu','Location')}</b> ${esc(l.lieu)} &nbsp; `:''}<b>${_hT('Source','Source')}</b> ${esc(_hsoSrcCourt(l))}</div>
+      <div class="hso-z">${l.lieu?`<b>${_hT('Lieu','Location')}</b> ${esc(l.lieu)} &nbsp; `:''}${_hsoPro()?`<b>${_hT('Source','Source')}</b> ${esc(_hsoSrcCourt(l))}`:''}</div>
     </div></button>`;
 }
 // Provenance : « Mail Véronique 06/11 » / « Dropbox › dossier » (détail complet dans la fiche)
@@ -10111,13 +10115,13 @@ function _hsoOpen(i){
   const COLS=[['emplacement',_hT('Emplacement','Location')],['couleur',_hT('Couleur','Colour')],['detail',_hT('Détail','Detail')],['finition',_hT('Finition','Finish')],
     ['gsm','g/m²'],['laize',l.forme==='Bobine'?_hT('Laize (mm)','Width (mm)'):_hT('Largeur (mm)','Width (mm)')],['longueur',_hT('Longueur (mm)','Length (mm)')],
     ['diametre','Ø (mm)'],['mandrin',_hT('Mandrin','Core')],['nb',_hT('Nb','Qty')],['poids',_hT('Poids (kg)','Weight (kg)')]];
-  if(_priceMode)COLS.push(['prix',_hT('Prix départ (€/t)','Ex-works (€/t)')]);
+  if(_priceMode&&_hsoPro())COLS.push(['prix',_hT('Prix départ (€/t)','Ex-works (€/t)')]);
   const cols=COLS.filter(([k])=>L.some(r=>r[k]!=null&&r[k]!==''));
   const fmtN=(k,v)=>v==null?'':(typeof v==='number'?(k==='poids'?Math.round(v).toLocaleString('fr-FR'):String(+v.toFixed(1)).replace('.',',')):v);
   const rows=L.map(r=>`<tr>${cols.map(([k])=>`<td class="hc-${k}">${esc(fmtN(k,r[k]))}</td>`).join('')}</tr>`).join('');
   const phs=[...(l.photos||[]),...(l._photosRepli||[]).slice(0,1)].map(safeUrl).filter(Boolean);
   const meta=[l.usine?_hT('Usine ','Mill ')+l.usine:null,_hsoForme(l.forme),l.lieu,_hT('offre du ','offer ')+_hsoDate(l.date_offre)].filter(Boolean).join(' · ');
-  const wa=`https://wa.me/${WA}?text=${encodeURIComponent(_hT('Bonjour, je suis intéressé par le lot : ','Hello, I am interested in the lot: ')+tit+(l.usine?' (usine '+l.usine+')':'')+' — '+_hsoT(l.tonnage))}`;
+  const wa=`https://wa.me/${WA}?text=${encodeURIComponent(_hT('Bonjour, je suis intéressé par le lot : ','Hello, I am interested in the lot: ')+tit+(l.usine?' (usine '+l.usine+')':'')+' — '+_hsoT(l.tonnage)+' — '+_hT('offre du ','offer ')+_hsoDate(l.date_offre))}`;
   let m=document.getElementById('hso-modal');
   if(!m){m=document.createElement('div');m.id='hso-modal';m.onclick=e=>{if(e.target===m)_hsoClose();};document.body.appendChild(m);}
   m.innerHTML=`<div class="hso-box" role="dialog" aria-modal="true">
@@ -10125,7 +10129,7 @@ function _hsoOpen(i){
     <h3>${esc(tit)}</h3><div class="hso-sub">${esc(meta)}</div>
     <div class="hso-kpi"><b>${_hsoT(l.tonnage)}</b><span>${L.length} ${_hT('lignes','lines')}</span>${_priceMode&&l.prix_txt?`<span>${esc(l.prix_txt)} ${_hT('départ usine','ex-works')}</span>`:''}</div>
     <div class="hso-top">${phs.length?`<div class="hso-phs">${phs.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')}</div>`:''}
-    <div class="hso-side"><div class="hso-src"><b>${_hT('Source','Source')}</b> ${esc(l.source_label||'—')}${_priceMode&&l.fichier?`<br><b>${_hT('Fichier','File')}</b> ${esc(l.fichier)}`:''}</div>
+    <div class="hso-side">${_hsoPro()?`<div class="hso-src"><b>${_hT('Source','Source')}</b> ${esc(l.source_label||'—')}${_priceMode&&l.fichier?`<br><b>${_hT('Fichier','File')}</b> ${esc(l.fichier)}`:''}</div>`:''}
     <div class="hso-act">${_priceMode&&safeUrl(l.fichier_url)?`<a class="hso-copy" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(l.fichier_url)}" target="_blank" rel="noopener">${_hT("Voir l'Excel",'View Excel')}</a>
       <a class="hso-copy" href="${esc(safeUrl(l.fichier_url))}?download=${encodeURIComponent(l.fichier||'offre.xlsx')}">${_hT("Télécharger l'Excel",'Download Excel')}</a>`:''}
     <button class="hso-copy" onclick="_hsoCopy(${i})">${_hT('Copier le tableau','Copy table')}</button>
